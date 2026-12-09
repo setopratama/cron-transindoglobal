@@ -1,0 +1,33 @@
+name: Transindo WhatsApp Cron
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: transindo-wa-cron
+  cancel-in-progress: false
+
+jobs:
+  call-cron-endpoints:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call sendwa-job first
+        shell: bash
+        run: |
+          status=$(curl --silent --show-error --location --output /dev/null --write-out "%{http_code}" --connect-timeout 15 --max-time 60 "https://transindo.somatechno.com/api/cron/sendwa-job") || { echo "::error::sendwa-job request failed"; exit 1; }
+          echo "sendwa-job HTTP status: $status"
+          if [[ "$status" -lt 200 || "$status" -ge 300 ]]; then echo "::error::sendwa-job returned HTTP $status"; exit 1; fi
+
+      - name: Call sendwa-direct second
+        if: always()
+        shell: bash
+        run: |
+          status=$(curl --silent --show-error --location --output /dev/null --write-out "%{http_code}" --connect-timeout 15 --max-time 60 "https://transindo.somatechno.com/api/cron/sendwa-direct") || { echo "::error::sendwa-direct request failed"; exit 1; }
+          echo "sendwa-direct HTTP status: $status"
+          if [[ "$status" -lt 200 || "$status" -ge 300 ]]; then echo "::error::sendwa-direct returned HTTP $status"; exit 1; fi
