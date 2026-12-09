@@ -1,6 +1,6 @@
 # Transindo WhatsApp Cron
 
-Repository ini berisi scheduler berbasis **GitHub Actions** untuk menjalankan endpoint cron Transindo secara otomatis setiap 5 menit.
+Repository ini berisi scheduler berbasis **GitHub Actions** untuk menjalankan endpoint cron Transindo secara otomatis setiap 10 menit.
 
 ## Endpoint yang dijalankan
 
@@ -22,22 +22,23 @@ Workflow berada di:
 Jadwal otomatis menggunakan cron expression:
 
 ```cron
-*/5 * * * *
+3,13,23,33,43,53 * * * *
 ```
 
-Artinya workflow dijadwalkan berjalan setiap 5 menit (misalnya menit 00, 05, 10, 15, dan seterusnya).
+Artinya workflow dijadwalkan berjalan setiap 10 menit, di menit 03, 13, 23, 33, 43, dan 53. Menit :00 sengaja dihindari karena di jam ramai GitHub sering menunda atau melewatkan jadwal.
 
-GitHub Actions menggunakan zona waktu **UTC** untuk jadwal cron. Karena intervalnya setiap 5 menit, batas menitnya tetap sama di zona waktu Indonesia.
+GitHub Actions menggunakan zona waktu **UTC** untuk jadwal cron. Karena selisih UTC dan WIB tepat 7 jam, batas menitnya tetap sama di zona waktu Indonesia.
 
 ## Urutan proses
 
 1. GitHub Actions memulai workflow sesuai jadwal.
-2. Workflow mengirim HTTP GET ke endpoint `sendwa-job`.
-3. Workflow memeriksa status HTTP dari request pertama.
-4. Workflow mencoba endpoint `sendwa-direct` setelahnya, termasuk ketika request pertama gagal.
-5. Setiap endpoint dianggap berhasil pada respons HTTP status 2xx. Kegagalan request atau status non-2xx akan ditandai sebagai kegagalan step.
+2. Workflow mengirim HTTP GET ke endpoint `sendwa-job`, lalu `sendwa-direct` (tetap dipanggil walaupun yang pertama gagal).
+3. Setiap endpoint dianggap berhasil pada respons HTTP status 2xx.
+4. Jika gagal, status dan isi response (maks 1000 karakter) dicetak ke log Actions untuk memudahkan pelacakan.
 
-Setiap request memiliki batas waktu koneksi 15 detik dan batas waktu total 60 detik. Isi response body tidak dicetak ke log Actions.
+Setiap request memiliki batas waktu koneksi 15 detik dan batas waktu total 60 detik.
+
+**Retry** hanya dilakukan jika koneksi gagal (DNS gagal atau koneksi ditolak), maksimal 3 percobaan. Jika server sudah membalas (termasuk HTTP 500) atau request timeout, request **tidak** diulang agar WhatsApp tidak terkirim dobel.
 
 ## Menjalankan secara manual
 
@@ -57,7 +58,7 @@ Buka tab **Actions**, pilih workflow **Transindo WhatsApp Cron**, lalu pilih sal
 
 - Repository harus memiliki GitHub Actions yang aktif.
 - Endpoint harus menerima metode HTTP GET.
-- Pastikan pemanggilan berulang setiap 5 menit aman untuk aplikasi backend.
+- Pastikan pemanggilan berulang setiap 10 menit aman untuk aplikasi backend.
 - Backend sebaiknya memiliki mekanisme idempotensi, locking, atau pencegahan pemrosesan ganda agar job yang sama tidak diproses berulang.
 - GitHub Actions adalah scheduler berbasis layanan cloud, bukan scheduler real-time. Eksekusi dapat terlambat dan jadwal dapat terpengaruh antrean atau pembatasan GitHub.
 - Jangan menambahkan token, password, atau kredensial API ke file workflow maupun README.

@@ -2,7 +2,9 @@ name: Transindo WhatsApp Cron
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    # Tiap 10 menit, di menit 03, 13, 23, 33, 43, 53 (UTC).
+    # Sengaja tidak di menit :00 karena jam ramai di GitHub sering telat/terlewat.
+    - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -14,28 +16,55 @@ concurrency:
 
 env:
   CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
+  BASE_URL: https://transindo.somatechno.com/api/cron
 
 jobs:
   call-cron-endpoints:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - name: Check CRON_TOKEN secret
         shell: bash
         run: |
           if [[ -z "$CRON_TOKEN" ]]; then echo "::error::Secret CRON_TOKEN belum diisi (Settings > Secrets and variables > Actions)"; exit 1; fi
 
-      - name: Call sendwa-job first
+      - name: Call sendwa-job lalu sendwa-direct
         shell: bash
         run: |
-          status=$(curl --silent --show-error --location --output /dev/null --write-out "%{http_code}" --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 10 --retry-connrefused -H "X-Cron-Token: $CRON_TOKEN" "https://transindo.somatechno.com/api/cron/sendwa-job") || { echo "::error::sendwa-job request failed"; exit 1; }
-          echo "sendwa-job HTTP status: $status"
-          if [[ "$status" -lt 200 || "$status" -ge 300 ]]; then echo "::error::sendwa-job returned HTTP $status"; exit 1; fi
+          set +e
+          failed=0
 
-      - name: Call sendwa-direct second
-        if: always()
-        shell: bash
-        run: |
-          status=$(curl --silent --show-error --location --output /dev/null --write-out "%{http_code}" --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 10 --retry-connrefused -H "X-Cron-Token: $CRON_TOKEN" "https://transindo.somatechno.com/api/cron/sendwa-direct") || { echo "::error::sendwa-direct request failed"; exit 1; }
-          echo "sendwa-direct HTTP status: $status"
-          if [[ "$status" -lt 200 || "$status" -ge 300 ]]; then echo "::error::sendwa-direct returned HTTP $status"; exit 1; fi
+          # Retry HANYA jika koneksi gagal (DNS / connect refused / tidak tersambung),
+          # karena di kondisi itu request pasti belum sampai ke server.
+          # Jika server sudah membalas (termasuk 500) atau timeout, TIDAK di-retry
+          # supaya WA tidak terkirim dobel.
+          call() {
+            local name="$1" url="$BASE_URL/$1" attempt code rc
+            for attempt in 1 2 3; do
+              rm -f /tmp/body.txt
+              code=$(curl --silent --show-error --location \
+                --connect-timeout 15 --max-time 60 \
+                --output /tmp/body.txt --write-out "%{http_code}" \
+                -H "X-Cron-Token: $CRON_TOKEN" -H "Accept: application/json" \
+                "$url")
+              rc=$?
+              if [[ $rc -eq 6 || $rc -eq 7 ]]; then
+                echo "$name: koneksi gagal (curl exit $rc), percobaan $attempt/3"
+                sleep 10
+                continue
+              fi
+              break
+            done
+
+            echo "$name HTTP status: $code (curl exit $rc)"
+            if [[ $rc -ne 0 || "$code" -lt 200 || "$code" -ge 300 ]]; then
+              echo "::error::$name gagal (HTTP $code, curl exit $rc)"
+              echo "--- response (maks 1000 karakter) ---"
+              head -c 1000 /tmp/body.txt 2>/dev/null; echo
+              failed=1
+            fi
+          }
+
+          call sendwa-job
+          call sendwa-direct
+          exit $failed
