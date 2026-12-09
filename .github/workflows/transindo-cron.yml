@@ -12,15 +12,23 @@ concurrency:
   group: transindo-wa-cron
   cancel-in-progress: false
 
+env:
+  CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
+
 jobs:
   call-cron-endpoints:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - name: Check CRON_TOKEN secret
+        shell: bash
+        run: |
+          if [[ -z "$CRON_TOKEN" ]]; then echo "::error::Secret CRON_TOKEN belum diisi (Settings > Secrets and variables > Actions)"; exit 1; fi
+
       - name: Call sendwa-job first
         shell: bash
         run: |
-          status=$(curl --silent --show-error --location --output /dev/null --write-out "%{http_code}" --connect-timeout 15 --max-time 60 "https://transindo.somatechno.com/api/cron/sendwa-job") || { echo "::error::sendwa-job request failed"; exit 1; }
+          status=$(curl --silent --show-error --location --output /dev/null --write-out "%{http_code}" --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 10 --retry-connrefused -H "X-Cron-Token: $CRON_TOKEN" "https://transindo.somatechno.com/api/cron/sendwa-job") || { echo "::error::sendwa-job request failed"; exit 1; }
           echo "sendwa-job HTTP status: $status"
           if [[ "$status" -lt 200 || "$status" -ge 300 ]]; then echo "::error::sendwa-job returned HTTP $status"; exit 1; fi
 
@@ -28,6 +36,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          status=$(curl --silent --show-error --location --output /dev/null --write-out "%{http_code}" --connect-timeout 15 --max-time 60 "https://transindo.somatechno.com/api/cron/sendwa-direct") || { echo "::error::sendwa-direct request failed"; exit 1; }
+          status=$(curl --silent --show-error --location --output /dev/null --write-out "%{http_code}" --connect-timeout 15 --max-time 60 --retry 2 --retry-delay 10 --retry-connrefused -H "X-Cron-Token: $CRON_TOKEN" "https://transindo.somatechno.com/api/cron/sendwa-direct") || { echo "::error::sendwa-direct request failed"; exit 1; }
           echo "sendwa-direct HTTP status: $status"
           if [[ "$status" -lt 200 || "$status" -ge 300 ]]; then echo "::error::sendwa-direct returned HTTP $status"; exit 1; fi
