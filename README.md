@@ -60,7 +60,17 @@ Buka tab **Actions**, pilih workflow **Transindo WhatsApp Cron**, lalu pilih sal
 - Pastikan pemanggilan berulang setiap 5 menit aman untuk aplikasi backend.
 - Backend sebaiknya memiliki mekanisme idempotensi, locking, atau pencegahan pemrosesan ganda agar job yang sama tidak diproses berulang.
 - GitHub Actions adalah scheduler berbasis layanan cloud, bukan scheduler real-time. Eksekusi dapat terlambat dan jadwal dapat terpengaruh antrean atau pembatasan GitHub.
-- Jangan menambahkan token, password, atau kredensial API ke file workflow maupun README. Jika autentikasi diperlukan, gunakan GitHub Actions Secrets dan ubah workflow agar mengirim kredensial melalui mekanisme yang aman.
+- Jangan menambahkan token, password, atau kredensial API ke file workflow maupun README.
+
+## Autentikasi (X-Cron-Token)
+
+Setiap request mengirim header `X-Cron-Token` yang nilainya diambil dari GitHub Actions Secret `CRON_TOKEN`.
+
+1. Buka **Settings → Secrets and variables → Actions → New repository secret**.
+2. Name: `CRON_TOKEN`, Secret: token yang sama dengan yang dicek oleh backend Laravel.
+3. Jika secret kosong, workflow langsung gagal dengan pesan error agar mudah terdeteksi.
+
+Backend harus menolak request (HTTP 401) jika header `X-Cron-Token` tidak cocok.
 
 ## Struktur repository
 
